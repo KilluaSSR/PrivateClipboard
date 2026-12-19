@@ -57,14 +57,18 @@ class ClipConfigRepositoryImpl @Inject constructor(
     private suspend fun write(changes: (Map<String, ClipConfig>) -> Map<String, ClipConfig>) {
         writeMutex.withLock {
             val current = observeAll().first()
-            val changed = changes(current)
+            val changed = changes(current).filter { (pkg, config) ->
+                config != (current[pkg] ?: ClipConfig.Default)
+            }
             if (changed.isEmpty()) return
             withContext(dispatchers.io) {
+                val next = current.mergeConfigs(changed)
                 changed.forEach { (pkg, config) -> persist(pkg, config) }
-                val index = (current + changed).filterValues { it.isConfigured }.keys
-                context.prefs(INDEX_PREFS).edit { putStringSet(INDEX_KEY, index) }
+                if (next.keys != current.keys) {
+                    context.prefs(INDEX_PREFS).edit { putStringSet(INDEX_KEY, next.keys) }
+                }
+                configs.value = next
             }
-            configs.value = current + changed
         }
     }
 
@@ -80,7 +84,7 @@ class ClipConfigRepositoryImpl @Inject constructor(
         return index.associateWith { pkg ->
             val p = context.prefs(pkg)
             ClipConfig.of { key -> runCatching { p.getBoolean(key, false) }.getOrDefault(false) }
-        }
+        }.filterValues { it.isConfigured }
     }
 
     private companion object {
@@ -88,3 +92,10 @@ class ClipConfigRepositoryImpl @Inject constructor(
         const val INDEX_KEY = "packages"
     }
 }
+
+internal fun Map<String, ClipConfig>.mergeConfigs(changes: Map<String, ClipConfig>): Map<String, ClipConfig> =
+    toMutableMap().apply {
+        changes.forEach { (pkg, config) ->
+            if (config.isConfigured) put(pkg, config) else remove(pkg)
+        }
+    }

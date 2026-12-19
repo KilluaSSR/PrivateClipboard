@@ -9,6 +9,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import killua.dev.arsenal.data.room.BaseDao
 import kotlinx.coroutines.flow.Flow
 
@@ -23,7 +25,10 @@ data class UsageEntity(
 
 data class UsageTotals(val read: Long?, val write: Long?)
 
-@Entity(tableName = "events", indices = [Index("packageName", "category", "occurredAt")])
+@Entity(
+    tableName = "events",
+    indices = [Index("packageName", "category", "occurredAt"), Index("occurredAt", "id")],
+)
 data class EventEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val packageName: String,
@@ -63,15 +68,18 @@ abstract class EventDao : BaseDao<EventEntity> {
 
     @Query(
         "SELECT * FROM events WHERE packageName = :packageName AND category = :category " +
-            "ORDER BY occurredAt DESC LIMIT :limit"
+            "ORDER BY occurredAt DESC, id DESC LIMIT :limit"
     )
     abstract fun observe(packageName: String, category: String, limit: Int): Flow<List<EventEntity>>
 
-    @Query("DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY occurredAt DESC LIMIT :keep)")
+    @Query(
+        "DELETE FROM events WHERE id IN " +
+            "(SELECT id FROM events ORDER BY occurredAt DESC, id DESC LIMIT -1 OFFSET :keep)"
+    )
     abstract suspend fun trim(keep: Int)
 }
 
-@Database(entities = [UsageEntity::class, EventEntity::class], version = 4, exportSchema = false)
+@Database(entities = [UsageEntity::class, EventEntity::class], version = 5, exportSchema = false)
 abstract class UsageDatabase : RoomDatabase() {
     abstract fun usage(): UsageDao
 
@@ -79,5 +87,11 @@ abstract class UsageDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "usage.db"
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX index_events_occurredAt_id ON events(occurredAt, id)")
+            }
+        }
     }
 }

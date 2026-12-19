@@ -39,6 +39,16 @@ data class HomeState(
 ) : UiState {
     val visiblePackages get() = appList?.visibleApps.orEmpty().map { it.packageName }
     val allSelected get() = selection.active && selection.allVisibleSelected(visiblePackages)
+
+    internal fun withResults(query: AppFilter, list: AppListState<AppEntry>): HomeState {
+        if (filter != query) return this
+        return copy(
+            appList = list,
+            selection = if (selection.active) {
+                selection.retainAvailable(list.visibleApps.mapTo(hashSetOf()) { it.packageName })
+            } else selection,
+        )
+    }
 }
 
 sealed interface HomeIntent : UiIntent {
@@ -76,12 +86,7 @@ class HomeTabViewModel @Inject constructor(
         combine(catalog.apps, uiState.map { it.filter }.distinctUntilChanged()) { apps, filter ->
             filter to AppListState(apps, filterApps(apps, filter))
         }.flowOn(dispatchers.default).launchInScope { (filter, list) ->
-            setState {
-                if (this.filter != filter) this else copy(
-                    appList = list,
-                    selection = list.reconcile(selection, appList) { it.packageName },
-                )
-            }
+            setState { withResults(filter, list) }
         }
     }
 

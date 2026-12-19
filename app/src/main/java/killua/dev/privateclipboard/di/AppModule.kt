@@ -30,6 +30,7 @@ object AppProvidesModule {
     @Singleton
     fun usageDatabase(@ApplicationContext context: Context): UsageDatabase =
         Room.databaseBuilder(context, UsageDatabase::class.java, UsageDatabase.NAME)
+            .addMigrations(UsageDatabase.MIGRATION_4_5)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 
