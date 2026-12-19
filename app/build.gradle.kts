@@ -46,6 +46,7 @@ dependencies {
     implementation(libs.arsenal.logging)
     implementation(libs.arsenal.spi)
     implementation(libs.arsenal.data)
+    implementation(libs.arsenal.appmanager)
     implementation(libs.arsenal.navigation)
     implementation(libs.arsenal.navigation.annotations)
     implementation(libs.arsenal.error)

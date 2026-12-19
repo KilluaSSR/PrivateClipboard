@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Palette
@@ -91,13 +92,27 @@ class ExcludeImeSettingEntry @Inject constructor(@ApplicationContext private val
 }
 
 @SpiImpl
+class GuardNewAppsSettingEntry @Inject constructor(@ApplicationContext private val context: Context) : SettingsEntry {
+    override val screen = SETTINGS_SCREEN
+    override val group: String = context.getString(R.string.settings_group_guard)
+    override val order = 2
+    override fun model() = SettingsItemModel.Switch(
+        definition = AppSettings.guardNewApps,
+        title = context.getString(R.string.settings_guard_new_apps),
+        description = context.getString(R.string.settings_guard_new_apps_description),
+        icon = Icons.Rounded.Apps,
+        accent = SettingsAccent.Primary,
+    )
+}
+
+@SpiImpl
 class TemplatesSettingEntry @Inject constructor(
     @ApplicationContext private val context: Context,
     private val navigator: Navigator,
 ) : SettingsEntry {
     override val screen = SETTINGS_SCREEN
     override val group: String = context.getString(R.string.settings_group_guard)
-    override val order = 2
+    override val order = 3
     override fun model() = SettingsItemModel.Navigation(
         title = context.getString(R.string.template_manage),
         description = context.getString(R.string.settings_templates_description),

@@ -118,6 +118,8 @@
     <string name="settings_ask_timeout_description">弹窗无响应超过该时长自动拒绝</string>
     <string name="settings_exclude_ime">过滤输入法统计</string>
     <string name="settings_exclude_ime_description">已启用输入法读写剪贴板的次数不计入统计</string>
+    <string name="settings_guard_new_apps">对新应用应用读写管控</string>
+    <string name="settings_guard_new_apps_description">自动为新安装的第三方应用开启剪贴板读取和写入管控</string>
     <string name="settings_templates_description">新建与编辑可批量套用的配置模板</string>
     <string name="settings_theme">主题</string>
     <string name="settings_dynamic_color">动态取色</string>

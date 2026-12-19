@@ -15,6 +15,7 @@ object AppSettings {
 
     val askTimeout = enumSetting("ask_timeout", AskTimeout.Ten)
     val excludeImeStats = boolSetting("exclude_ime_stats", default = true)
+    val guardNewApps = boolSetting("guard_new_apps", default = false)
 
     val templates = jsonSetting<List<ClipTemplate>>("templates", default = emptyList())
 }
