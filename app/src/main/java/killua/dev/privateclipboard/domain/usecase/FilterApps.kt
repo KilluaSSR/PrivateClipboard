@@ -1,29 +1,27 @@
 package killua.dev.privateclipboard.domain.usecase
 
+import javax.inject.Inject
+import killua.dev.arsenal.appmanager.AppQuery
+import killua.dev.arsenal.appmanager.AppSort
+import killua.dev.arsenal.appmanager.appLabelComparator
+import killua.dev.arsenal.appmanager.appTextMatches
+import killua.dev.arsenal.appmanager.applyAppQuery
 import killua.dev.privateclipboard.domain.model.AppEntry
 import killua.dev.privateclipboard.domain.model.AppFilter
 import killua.dev.privateclipboard.domain.model.AppScope
-import java.text.Collator
-import javax.inject.Inject
 
 class FilterApps @Inject constructor() {
 
-    private val labelOrder: Collator = Collator.getInstance()
-
     operator fun invoke(apps: List<AppEntry>, filter: AppFilter): List<AppEntry> {
-        val query = filter.query.trim()
-        return apps
-            .asSequence()
-            .filter { filter.scope == AppScope.All || !it.isSystemApp }
-            .filter {
-                query.isEmpty() ||
-                    it.label.contains(query, ignoreCase = true) ||
-                    it.packageName.contains(query, ignoreCase = true)
-            }
-            .sortedWith(
-                compareByDescending<AppEntry> { it.config.isConfigured }
-                    .thenComparator { a, b -> labelOrder.compare(a.label, b.label) },
-            )
-            .toList()
+        val query = AppQuery<AppEntry>(
+            text = filter.query,
+            predicates = listOf({ app -> filter.scope == AppScope.All || !app.isSystemApp }),
+            comparator = AppSort.PriorityFirst.comparator(appLabelComparator<AppEntry> { it.label }) {
+                it.config.isConfigured
+            },
+        )
+        return apps.applyAppQuery(query) { app, text ->
+            appTextMatches(text, app.label, app.packageName)
+        }
     }
 }

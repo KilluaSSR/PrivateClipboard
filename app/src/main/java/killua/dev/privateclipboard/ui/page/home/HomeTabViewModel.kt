@@ -3,6 +3,10 @@ package killua.dev.privateclipboard.ui.page.home
 import android.content.Context
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import killua.dev.arsenal.appmanager.AppListState
+import killua.dev.arsenal.appmanager.SelectionState
+import killua.dev.arsenal.core.coroutine.DispatcherProvider
 import killua.dev.arsenal.core.mvvm.BaseViewModel
 import killua.dev.arsenal.core.mvvm.UiEffect
 import killua.dev.arsenal.core.mvvm.UiIntent
@@ -22,27 +26,19 @@ import killua.dev.privateclipboard.domain.model.ClipTemplate
 import killua.dev.privateclipboard.domain.usecase.FilterApps
 import killua.dev.privateclipboard.ui.components.BatchActionsSheet
 import killua.dev.privateclipboard.ui.components.TemplatePickerSheet
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
-import javax.inject.Inject
 
 data class HomeState(
-    val apps: List<AppEntry>? = null,
+    val appList: AppListState<AppEntry>? = null,
     val filter: AppFilter = AppFilter(),
-    /** Null until the first filter pass finishes. */
-    val visibleApps: List<AppEntry>? = null,
-    val selected: Set<String> = emptySet(),
+    val selection: SelectionState<String> = SelectionState(),
     val templates: List<ClipTemplate> = emptyList(),
 ) : UiState {
-    val visiblePackages: List<String>
-        get() = visibleApps.orEmpty().map { it.packageName }
-
-    val allSelected: Boolean
-        get() = visiblePackages.isNotEmpty() && selected.containsAll(visiblePackages)
+    val visiblePackages get() = appList?.visibleApps.orEmpty().map { it.packageName }
+    val allSelected get() = selection.active && selection.allVisibleSelected(visiblePackages)
 }
 
 sealed interface HomeIntent : UiIntent {
@@ -71,24 +67,22 @@ class HomeTabViewModel @Inject constructor(
     private val templates: TemplateRepository,
     private val navigator: Navigator,
     private val overlay: OverlayController,
-    private val filterApps: FilterApps,
+    filterApps: FilterApps,
+    dispatchers: DispatcherProvider,
 ) : BaseViewModel<HomeState, HomeIntent, HomeEffect>(HomeState()) {
 
     init {
-        catalog.apps.launchInScope { setState { copy(apps = it) } }
         templates.observeAll().launchInScope { setState { copy(templates = it) } }
-        observeVisibleApps()
-    }
-
-    /** Re-filters off the main thread, and only when the source list or the filter actually changes. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun observeVisibleApps() {
-        uiState
-            .map { it.apps to it.filter }
-            .distinctUntilChanged()
-            .mapLatest { (apps, filter) -> apps?.let { filterApps(it, filter) } }
-            .flowOn(Dispatchers.Default)
-            .launchInScope { visible -> if (visible != null) setState { copy(visibleApps = visible) } }
+        combine(catalog.apps, uiState.map { it.filter }.distinctUntilChanged()) { apps, filter ->
+            filter to AppListState(apps, filterApps(apps, filter))
+        }.flowOn(dispatchers.default).launchInScope { (filter, list) ->
+            setState {
+                if (this.filter != filter) this else copy(
+                    appList = list,
+                    selection = list.reconcile(selection, appList) { it.packageName },
+                )
+            }
+        }
     }
 
     override suspend fun handleIntent(intent: HomeIntent) {
@@ -97,21 +91,21 @@ class HomeTabViewModel @Inject constructor(
             is HomeIntent.SetScope -> setState { copy(filter = filter.copy(scope = intent.scope)) }
             is HomeIntent.Open -> navigator.navigate(GeneratedRoutes.appConfigScreen(intent.packageName))
             is HomeIntent.ToggleSelect -> setState {
-                copy(selected = if (intent.packageName in selected) selected - intent.packageName else selected + intent.packageName)
+                copy(selection = selection.toggle(intent.packageName))
             }
             HomeIntent.ToggleSelectAll -> setState {
-                copy(selected = if (allSelected) emptySet() else visiblePackages.toSet())
+                copy(selection = selection.toggleAllVisible(visiblePackages))
             }
-            HomeIntent.ClearSelection -> setState { copy(selected = emptySet()) }
+            HomeIntent.ClearSelection -> setState { copy(selection = selection.clear()) }
             HomeIntent.OpenBatch -> openBatchSheet()
             is HomeIntent.BatchSet -> {
-                val targets = currentState.selected
-                setState { copy(selected = emptySet()) }
+                val targets = currentState.selection.snapshot()
+                setState { copy(selection = selection.clear()) }
                 configs.setKey(targets, intent.key, intent.value)
                 overlay.snackbar(context.getString(R.string.batch_done, targets.size))
             }
             HomeIntent.BatchPickTemplate -> {
-                val targets = currentState.selected
+                val targets = currentState.selection.snapshot()
                 overlay.bottomSheet { dismiss ->
                     TemplatePickerSheet(
                         templates = currentState.templates,
@@ -128,11 +122,11 @@ class HomeTabViewModel @Inject constructor(
             }
             is HomeIntent.BatchApplyTemplate -> {
                 configs.apply(intent.targets, intent.template.config)
-                setState { copy(selected = emptySet()) }
+                setState { copy(selection = selection.clear()) }
                 overlay.snackbar(context.getString(R.string.template_applied_many, intent.template.name, intent.targets.size))
             }
             HomeIntent.BatchReset -> {
-                val targets = currentState.selected
+                val targets = currentState.selection.snapshot()
                 overlay.dialog(
                     title = context.getString(R.string.batch_reset_title),
                     message = context.getString(R.string.batch_reset_message, targets.size),
@@ -143,14 +137,14 @@ class HomeTabViewModel @Inject constructor(
             }
             is HomeIntent.ConfirmBatchReset -> {
                 configs.apply(intent.targets, ClipConfig.Default)
-                setState { copy(selected = emptySet()) }
+                setState { copy(selection = selection.clear()) }
             }
             HomeIntent.ManageTemplates -> navigator.navigate(GeneratedRoutes.TEMPLATES_SCREEN)
         }
     }
 
     private fun openBatchSheet() {
-        val count = currentState.selected.size
+        val count = currentState.selection.count
         if (count == 0) return
         overlay.bottomSheet { dismiss ->
             BatchActionsSheet(

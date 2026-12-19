@@ -10,7 +10,7 @@ import killua.dev.privateclipboard.domain.model.AccessEvent
 import killua.dev.privateclipboard.domain.model.Outcome
 import killua.dev.privateclipboard.domain.model.UsageCounts
 import killua.dev.privateclipboard.shared.ClipShared.Category
-import kotlinx.coroutines.Dispatchers
+import killua.dev.arsenal.core.coroutine.DispatcherProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -20,6 +20,7 @@ import javax.inject.Singleton
 
 @Singleton
 class UsageRepositoryImpl @Inject constructor(
+    private val dispatchers: DispatcherProvider,
     private val database: UsageDatabase,
     private val usage: UsageDao,
     private val events: EventDao,
@@ -29,7 +30,7 @@ class UsageRepositoryImpl @Inject constructor(
         usage.observeTotals(excluded)
             .map { UsageCounts(read = it.read ?: 0, write = it.write ?: 0) }
             .distinctUntilChanged()
-            .flowOn(Dispatchers.IO)
+            .flowOn(dispatchers.io)
 
     override fun observe(packageName: String): Flow<UsageCounts> =
         usage.observe(packageName)
@@ -37,7 +38,7 @@ class UsageRepositoryImpl @Inject constructor(
                 entity?.run { UsageCounts(read, write, denied) } ?: UsageCounts.Empty
             }
             .distinctUntilChanged()
-            .flowOn(Dispatchers.IO)
+            .flowOn(dispatchers.io)
 
     override fun observeEvents(packageName: String, category: Category, limit: Int): Flow<List<AccessEvent>> =
         events.observe(packageName, category.storage, limit)
@@ -48,7 +49,7 @@ class UsageRepositoryImpl @Inject constructor(
                 }
             }
             .distinctUntilChanged()
-            .flowOn(Dispatchers.IO)
+            .flowOn(dispatchers.io)
 
     override suspend fun record(packageName: String, category: Category, outcome: Outcome, content: String, at: Long) {
         database.withTransaction {

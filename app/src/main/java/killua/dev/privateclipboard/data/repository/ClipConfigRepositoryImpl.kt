@@ -8,7 +8,7 @@ import killua.dev.privateclipboard.domain.ClipConfigRepository
 import killua.dev.privateclipboard.domain.model.ClipConfig
 import killua.dev.privateclipboard.shared.ClipShared
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import killua.dev.arsenal.core.coroutine.DispatcherProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -24,6 +24,7 @@ import javax.inject.Singleton
 
 @Singleton
 class ClipConfigRepositoryImpl @Inject constructor(
+    private val dispatchers: DispatcherProvider,
     @ApplicationContext private val context: Context,
     @ApplicationScope scope: CoroutineScope,
 ) : ClipConfigRepository {
@@ -32,7 +33,7 @@ class ClipConfigRepositoryImpl @Inject constructor(
     private val writeMutex = Mutex()
 
     init {
-        scope.launch(Dispatchers.IO) { configs.value = loadIndexed() }
+        scope.launch(dispatchers.io) { configs.value = loadIndexed() }
     }
 
     override fun observeAll(): Flow<Map<String, ClipConfig>> = configs.filterNotNull()
@@ -58,7 +59,7 @@ class ClipConfigRepositoryImpl @Inject constructor(
             val current = observeAll().first()
             val changed = changes(current)
             if (changed.isEmpty()) return
-            withContext(Dispatchers.IO) {
+            withContext(dispatchers.io) {
                 changed.forEach { (pkg, config) -> persist(pkg, config) }
                 val index = (current + changed).filterValues { it.isConfigured }.keys
                 context.prefs(INDEX_PREFS).edit { putStringSet(INDEX_KEY, index) }

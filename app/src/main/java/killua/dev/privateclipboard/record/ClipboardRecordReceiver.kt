@@ -9,12 +9,15 @@ import killua.dev.privateclipboard.domain.UsageRepository
 import killua.dev.privateclipboard.domain.model.Outcome
 import killua.dev.privateclipboard.shared.ClipShared
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import killua.dev.arsenal.core.coroutine.DispatcherProvider
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class ClipboardRecordReceiver : BroadcastReceiver() {
+
+    @Inject
+    lateinit var dispatchers: DispatcherProvider
 
     @Inject
     lateinit var usage: UsageRepository
@@ -33,7 +36,7 @@ class ClipboardRecordReceiver : BroadcastReceiver() {
         val at = System.currentTimeMillis()
 
         val pending = goAsync()
-        scope.launch(Dispatchers.IO) {
+        scope.launch(dispatchers.io) {
             try {
                 usage.record(pkg, category, outcome, content, at)
             } finally {
