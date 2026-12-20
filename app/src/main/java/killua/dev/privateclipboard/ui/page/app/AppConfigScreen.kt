@@ -77,7 +77,11 @@ fun AppConfigScreen(backStackEntry: NavBackStackEntry) {
             verticalArrangement = Arrangement.spacedBy(ArsenalTokens.spacing.xs),
         ) {
             item(key = "header") {
-                AppHeader(packageName = state.packageName, label = state.label ?: state.packageName) {
+                AppHeader(
+                    packageName = state.packageName,
+                    label = state.label ?: state.packageName,
+                    sharedTransitionId = state.packageName,
+                ) {
                     AppPill(
                         text = stringResource(R.string.usage_denied_count, state.usage.denied),
                         container = MaterialTheme.colorScheme.tertiaryContainer,

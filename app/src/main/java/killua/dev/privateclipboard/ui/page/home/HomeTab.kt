@@ -169,6 +169,7 @@ private fun AppList(
                     selected = isSelected,
                     onClick = { onClick(app.packageName) },
                     onLongClick = { onLongClick(app.packageName) },
+                    sharedTransitionId = app.packageName,
                     trailing = {
                         if (app.config.isConfigured) {
                             ConfigPill(app.config)
